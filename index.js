@@ -96,6 +96,45 @@ const resolveExecutablePath = (operatingSystemPlatform, processId, commandLine) 
 	return extractExecutablePath(commandLine);
 };
 
+const stripCommandPrefix = (commandLine, prefix) => {
+	if (!prefix) {
+		return;
+	}
+
+	if (commandLine === prefix) {
+		return '';
+	}
+
+	if (commandLine.startsWith(`${prefix} `)) {
+		return commandLine.slice(prefix.length).trimStart();
+	}
+
+	const quotedPrefix = `"${prefix}"`;
+	if (commandLine === quotedPrefix) {
+		return '';
+	}
+
+	if (commandLine.startsWith(`${quotedPrefix} `)) {
+		return commandLine.slice(quotedPrefix.length).trimStart();
+	}
+};
+
+const extractArguments = (commandLine, executablePath, commandName) => {
+	if (!commandLine) {
+		return '';
+	}
+
+	for (const prefix of [executablePath, commandName]) {
+		const arguments_ = stripCommandPrefix(commandLine, prefix);
+		if (arguments_ !== undefined) {
+			return arguments_;
+		}
+	}
+
+	const firstArgumentMatch = commandLine.match(/^"[^"]*"\s*(.*)$/) ?? commandLine.match(/^\S+\s*(.*)$/);
+	return firstArgumentMatch?.[1] ?? '';
+};
+
 // Parse and validate numeric field with fallback
 const parseNumericField = (fieldValue, parserFunction = Number.parseInt, defaultValue = 0) => {
 	if (!fieldValue) {
@@ -127,6 +166,7 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 
 	// Resolve executable path from command line
 	const resolvedExecutablePath = resolveExecutablePath(process.platform, parsedProcessId, command);
+	const commandLineArguments = extractArguments(command, resolvedExecutablePath, commandName);
 
 	// Derive process name: prefer basename of path, fallback to command name
 	const derivedProcessName = resolvedExecutablePath ? path.basename(resolvedExecutablePath) : (commandName || '');
@@ -139,6 +179,7 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 		memory: parsedMemoryUsagePercentage,
 		name: derivedProcessName,
 		path: resolvedExecutablePath,
+		args: commandLineArguments,
 		startTime: makeStartTime(startTimeString),
 		cmd: command || '',
 	};
